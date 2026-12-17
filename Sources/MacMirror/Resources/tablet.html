@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <title>MacMirror</title>
+  <style>
+    :root {
+      --bg: #07090d;
+      --panel: rgba(20, 24, 34, 0.88);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f3f6fc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent2: #8b5cf6;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      touch-action: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #111624 0%, #05070b 100%);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    #screen {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+      touch-action: none;
+      transform-origin: center center;
+    }
+
+    /* Touch Ripple Feedback */
+    .ripple {
+      position: fixed;
+      width: 34px;
+      height: 34px;
+      margin-left: -17px;
+      margin-top: -17px;
+      border-radius: 50%;
+      border: 2px solid rgba(96, 165, 250, 0.95);
+      background: rgba(59, 130, 246, 0.22);
+      pointer-events: none;
+      z-index: 40;
+      animation: rippleOut 0.42s ease-out forwards;
+    }
+    .ripple.right {
+      border-color: rgba(245, 158, 11, 0.95);
+      background: rgba(245, 158, 11, 0.25);
+    }
+    @keyframes rippleOut {
+      0% { transform: scale(0.45); opacity: 1; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+
+    /* Floating Top Pill & Toolbar */
+    #hud {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #pill {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+    .dot.ok { background: var(--good); }
+    .dot.err { background: var(--bad); }
+
+    #toolbar {
+      pointer-events: auto;
+      display: none;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      max-width: min(94vw, 720px);
+      border-radius: 16px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+    #toolbar.open { display: flex; }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-color: transparent;
+    }
+
+    /* Mac Shortcut Dock */
+    #shortcutBar {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: none;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      max-width: min(95vw, 760px);
+      border-radius: 16px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+    #shortcutBar.open { display: flex; }
+
+    .mod-btn.latched {
+      background: var(--accent);
+      border-color: #93c5fd;
+    }
+
+    /* Hidden Keyboard Input */
+    #kbInput {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0.01;
+      font-size: 16px;
+    }
+
+    /* Pairing Overlay */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, rgba(37, 99, 235, 0.18), rgba(5, 7, 11, 0.96));
+      backdrop-filter: blur(16px);
+    }
+    #overlay.hidden { display: none; }
+
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: rgba(17, 22, 33, 0.95);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+
+    .logo {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 12px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+    }
+
+    .card h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+    }
+    .card p {
+      margin: 0 0 18px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .field {
+      width: 100%;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      font-size: 16px;
+      text-align: center;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .field.pin {
+      font-size: 24px;
+      letter-spacing: 8px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    #authError {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #fca5a5;
+      min-height: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="screen"></canvas>
+  </div>
+
+  <div id="hud">
+    <div id="pill">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Connecting…</span>
+      <span style="opacity:0.55">▾</span>
+    </div>
+
+    <div id="toolbar">
+      <button class="btn active" id="modeDirectBtn">👆 Direct Touch</button>
+      <button class="btn" id="modeTrackpadBtn">🖱 Trackpad</button>
+      <button class="btn" id="kbBtn">⌨️ Keyboard</button>
+      <button class="btn" id="shortcutsBtn">⌘ Mac Keys</button>
+      <button class="btn" id="zoomBtn">🔍 1.0×</button>
+      <button class="btn" id="fullscreenBtn">⛶ Fullscreen</button>
+      <button class="btn" id="reconnectBtn">↻ Reconnect</button>
+    </div>
+  </div>
+
+  <div id="shortcutBar">
+    <button class="btn mod-btn" data-mod="cmd">⌘ Cmd</button>
+    <button class="btn mod-btn" data-mod="opt">⌥ Opt</button>
+    <button class="btn mod-btn" data-mod="ctrl">⌃ Ctrl</button>
+    <button class="btn mod-btn" data-mod="shift">⇧ Shift</button>
+    <button class="btn" data-key="escape">Esc</button>
+    <button class="btn" data-key="tab">Tab</button>
+    <button class="btn" data-key="left">←</button>
+    <button class="btn" data-key="up">↑</button>
+    <button class="btn" data-key="down">↓</button>
+    <button class="btn" data-key="right">→</button>
+    <button class="btn" data-action="spotlight">🔍 Spotlight</button>
+    <button class="btn" data-action="mission_control">⊞ Spaces</button>
+    <button class="btn" data-action="app_switcher">⌘⇥ Apps</button>
+    <button class="btn" data-action="copy">⌘C</button>
+    <button class="btn" data-action="paste">⌘V</button>
+    <button class="btn" data-action="undo">⌘Z</button>
+    <button class="btn" data-action="vol_down">🔉</button>
+    <button class="btn" data-action="vol_up">🔊</button>
+  </div>
+
+  <textarea id="kbInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+
+  <div id="overlay">
+    <div class="card">
+      <div class="logo">🖥️</div>
+      <h1 id="hostTitle">Connect to Mac</h1>
+      <p id="overlayDesc">Enter the 4-digit pairing PIN shown in MacMirror on your Mac.</p>
+      <input id="deviceInput" class="field" type="text" placeholder="Tablet Name (e.g. Galaxy Tab)" value="Android Tablet" />
+      <input id="pinInput" class="field pin" type="tel" inputmode="numeric" maxlength="6" placeholder="••••" />
+      <button class="primary-btn" id="connectBtn">Mirror & Control Mac</button>
+      <div id="authError"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('screen');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const stage = document.getElementById('stage');
+
+      const pill = document.getElementById('pill');
+      const toolbar = document.getElementById('toolbar');
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+
+      const overlay = document.getElementById('overlay');
+      const hostTitle = document.getElementById('hostTitle');
+      const overlayDesc = document.getElementById('overlayDesc');
+      const deviceInput = document.getElementById('deviceInput');
+      const pinInput = document.getElementById('pinInput');
+      const connectBtn = document.getElementById('connectBtn');
+      const authError = document.getElementById('authError');
+
+      const modeDirectBtn = document.getElementById('modeDirectBtn');
+      const modeTrackpadBtn = document.getElementById('modeTrackpadBtn');
+      const kbBtn = document.getElementById('kbBtn');
+      const shortcutsBtn = document.getElementById('shortcutsBtn');
+      const shortcutBar = document.getElementById('shortcutBar');
+      const zoomBtn = document.getElementById('zoomBtn');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const reconnectBtn = document.getElementById('reconnectBtn');
+      const kbInput = document.getElementById('kbInput');
+
+      let ws = null;
+      let authenticated = false;
+      let pinRequired = true;
+      let macWidth = 1728;
+      let macHeight = 1117;
+      let mode = 'direct'; // 'direct' | 'trackpad'
+      let zoomScale = 1.0;
+      let panX = 0;
+      let panY = 0;
+      let latchedMods = new Set();
+      let pingTimer = null;
+      let pendingFrame = false;
+      let latestBlob = null;
+
+      const savedDevice = localStorage.getItem('mm_device');
+      if (savedDevice) deviceInput.value = savedDevice;
+      const savedPin = sessionStorage.getItem('mm_pin') || '';
+      if (savedPin) pinInput.value = savedPin;
+
+      // MARK: - Canvas Sizing & Rendering
+
+      function layoutCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const macAspect = macWidth / Math.max(1, macHeight);
+        const viewAspect = vw / Math.max(1, vh);
+
+        let drawW, drawH;
+        if (viewAspect > macAspect) {
+          drawH = vh;
+          drawW = Math.round(vh * macAspect);
+        } else {
+          drawW = vw;
+          drawH = Math.round(vw / macAspect);
+        }
+        canvas.style.width = drawW + 'px';
+        canvas.style.height = drawH + 'px';
+        applyZoomTransform();
+      }
+
+      function applyZoomTransform() {
+        if (zoomScale <= 1.0) {
+          panX = 0;
+          panY = 0;
+          canvas.style.transform = 'none';
+        } else {
+          canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+        }
+      }
+
+      window.addEventListener('resize', layoutCanvas);
+      layoutCanvas();
+
+      async function renderLatestFrame() {
+        if (!latestBlob || pendingFrame) return;
+        pendingFrame = true;
+        const blob = latestBlob;
+        latestBlob = null;
+        try {
+          if (window.createImageBitmap) {
+            const bmp = await createImageBitmap(blob);
+            if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+              canvas.width = bmp.width;
+              canvas.height = bmp.height;
+            }
+            ctx.drawImage(bmp, 0, 0);
+            bmp.close();
+          } else {
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = () => {
+              if (canvas.width !== img.width || canvas.height !== img.height) {
+                canvas.width = img.width;
+                canvas.height = img.height;
+              }
+              ctx.drawImage(img, 0, 0);
+              URL.revokeObjectURL(url);
+            };
+            img.src = url;
+          }
+        } catch (_) {
+          // Ignore malformed frame
+        } finally {
+          pendingFrame = false;
+          if (latestBlob) {
+            requestAnimationFrame(renderLatestFrame);
+          }
+        }
+      }
+
+      // MARK: - WebSocket Connection
+
+      function setStatus(state, label) {
+        statusDot.className = 'dot ' + (state === 'ok' ? 'ok' : state === 'err' ? 'err' : '');
+        statusText.textContent = label;
+      }
+
+      function connect() {
+        if (ws) {
+          try { ws.close(); } catch (_) {}
+          ws = null;
+        }
+        authenticated = false;
+        setStatus('warn', 'Connecting…');
+
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${proto}//${location.host}/ws`);
+        ws.binaryType = 'blob';
+
+        ws.onopen = () => {
+          setStatus('warn', 'Connected · Pairing…');
+        };
+
+        ws.onmessage = (ev) => {
+          if (typeof ev.data === 'string') {
+            handleTextMessage(ev.data);
+          } else {
+            latestBlob = ev.data;
+            requestAnimationFrame(renderLatestFrame);
+          }
+        };
+
+        ws.onclose = () => {
+          authenticated = false;
+          setStatus('err', 'Disconnected · Tap to Retry');
+          clearInterval(pingTimer);
+          setTimeout(() => {
+            if (!ws || ws.readyState === WebSocket.CLOSED) {
+              connect();
+            }
+          }, 2200);
+        };
+
+        ws.onerror = () => {
+          setStatus('err', 'Connection Error');
+        };
+      }
+
+      function handleTextMessage(raw) {
+        let msg;
+        try { msg = JSON.parse(raw); } catch { return; }
+
+        if (msg.type === 'hello') {
+          pinRequired = !!msg.pinRequired;
+          macWidth = msg.width || macWidth;
+          macHeight = msg.height || macHeight;
+          layoutCanvas();
+          if (msg.hostName) hostTitle.textContent = `Connect to ${msg.hostName}`;
+
+          if (!pinRequired) {
+            overlay.classList.add('hidden');
+            authenticated = true;
+            setStatus('ok', 'Mirroring');
+            startPing();
+          } else if (sessionStorage.getItem('mm_pin')) {
+            sendAuth();
+          } else {
+            overlay.classList.remove('hidden');
+            pinInput.focus();
+          }
+        } else if (msg.type === 'auth_ok') {
+          authenticated = true;
+          authError.textContent = '';
+          overlay.classList.add('hidden');
+          macWidth = msg.width || macWidth;
+          macHeight = msg.height || macHeight;
+          layoutCanvas();
+          setStatus('ok', 'Mirroring');
+          startPing();
+        } else if (msg.type === 'auth_err') {
+          authenticated = false;
+          sessionStorage.removeItem('mm_pin');
+          overlay.classList.remove('hidden');
+          authError.textContent = msg.message || 'Incorrect PIN';
+          pinInput.value = '';
+          pinInput.focus();
+        } else if (msg.type === 'meta') {
+          macWidth = msg.width || macWidth;
+          macHeight = msg.height || macHeight;
+          layoutCanvas();
+        } else if (msg.type === 'pong' && msg.t) {
+          const rtt = Math.round(performance.now() - msg.t);
+          if (authenticated) {
+            setStatus('ok', `Mirroring · ${rtt}ms`);
+          }
+        }
+      }
+
+      function sendAuth() {
+        const pin = pinInput.value.trim();
+        const device = deviceInput.value.trim() || 'Android Tablet';
+        localStorage.setItem('mm_device', device);
+        sessionStorage.setItem('mm_pin', pin);
+        sendJSON({ type: 'auth', pin, device });
+      }
+
+      function startPing() {
+        clearInterval(pingTimer);
+        pingTimer = setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN && authenticated) {
+            sendJSON({ type: 'ping', t: performance.now() });
+          }
+        }, 3000);
+      }
+
+      function sendJSON(obj) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(obj));
+        }
+      }
+
+      connectBtn.addEventListener('click', sendAuth);
+      pinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') sendAuth();
+      });
+
+      // MARK: - HUD & Controls
+
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toolbar.classList.toggle('open');
+      });
+
+      modeDirectBtn.addEventListener('click', () => {
+        mode = 'direct';
+        modeDirectBtn.classList.add('active');
+        modeTrackpadBtn.classList.remove('active');
+        toolbar.classList.remove('open');
+      });
+
+      modeTrackpadBtn.addEventListener('click', () => {
+        mode = 'trackpad';
+        modeTrackpadBtn.classList.add('active');
+        modeDirectBtn.classList.remove('active');
+        toolbar.classList.remove('open');
+      });
+
+      kbBtn.addEventListener('click', () => {
+        kbBtn.classList.toggle('active');
+        if (kbBtn.classList.contains('active')) {
+          kbInput.focus();
+        } else {
+          kbInput.blur();
+        }
+      });
+
+      shortcutsBtn.addEventListener('click', () => {
+        shortcutsBtn.classList.toggle('active');
+        shortcutBar.classList.toggle('open');
+      });
+
+      zoomBtn.addEventListener('click', () => {
+        if (zoomScale === 1.0) zoomScale = 1.65;
+        else if (zoomScale < 2.1) zoomScale = 2.2;
+        else zoomScale = 1.0;
+        zoomBtn.textContent = `🔍 ${zoomScale.toFixed(1)}×`;
+        applyZoomTransform();
+      });
+
+      fullscreenBtn.addEventListener('click', async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await document.documentElement.requestFullscreen();
+          } else {
+            await document.exitFullscreen();
+          }
+        } catch (_) {}
+        toolbar.classList.remove('open');
+      });
+
+      reconnectBtn.addEventListener('click', () => {
+        toolbar.classList.remove('open');
+        connect();
+      });
+
+      // Mac Shortcut Bar
+      shortcutBar.querySelectorAll('.mod-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mod = btn.dataset.mod;
+          if (latchedMods.has(mod)) {
+            latchedMods.delete(mod);
+            btn.classList.remove('latched');
+          } else {
+            latchedMods.add(mod);
+            btn.classList.add('latched');
+          }
+        });
+      });
+
+      shortcutBar.querySelectorAll('[data-key]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mods = consumeLatchedMods();
+          sendJSON({ type: 'key', key: btn.dataset.key, mods });
+        });
+      });
+
+      shortcutBar.querySelectorAll('[data-action]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          sendJSON({ type: 'action', action: btn.dataset.action });
+        });
+      });
+
+      function consumeLatchedMods() {
+        const mods = Array.from(latchedMods);
+        latchedMods.clear();
+        shortcutBar.querySelectorAll('.mod-btn').forEach(b => b.classList.remove('latched'));
+        return mods;
+      }
+
+      // MARK: - Virtual Keyboard Capture
+
+      kbInput.addEventListener('input', () => {
+        const val = kbInput.value;
+        if (val) {
+          const mods = consumeLatchedMods();
+          sendJSON({ type: 'text', text: val, mods });
+          kbInput.value = '';
+        }
+      });
+
+      kbInput.addEventListener('keydown', (e) => {
+        const specialMap = {
+          Backspace: 'backspace',
+          Enter: 'enter',
+          Tab: 'tab',
+          Escape: 'escape',
+          ArrowLeft: 'left',
+          ArrowRight: 'right',
+          ArrowUp: 'up',
+          ArrowDown: 'down',
+          Delete: 'delete'
+        };
+        if (specialMap[e.key]) {
+          e.preventDefault();
+          const mods = consumeLatchedMods();
+          sendJSON({ type: 'key', key: specialMap[e.key], mods });
+        }
+      });
+
+      // MARK: - Touch & Pointer Gesture Engine
+
+      function clientToNormalized(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const nx = (clientX - rect.left) / Math.max(1, rect.width);
+        const ny = (clientY - rect.top) / Math.max(1, rect.height);
+        return {
+          x: Math.min(1, Math.max(0, nx)),
+          y: Math.min(1, Math.max(0, ny))
+        };
+      }
+
+      function spawnRipple(x, y, isRight = false) {
+        const el = document.createElement('div');
+        el.className = 'ripple' + (isRight ? ' right' : '');
+        el.style.left = x + 'px';
+        el.style.top = y + 'px';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 450);
+      }
+
+      // Touch State
+      let touchState = {
+        mode: 'none', // 'one' | 'two'
+        startX: 0,
+        startY: 0,
+        lastX: 0,
+        lastY: 0,
+        startTime: 0,
+        moved: false,
+        dragging: false,
+        longPressTimer: null,
+        longPressFired: false,
+        twoFingerMoved: false,
+        lastMidX: 0,
+        lastMidY: 0,
+        lastTapTime: 0,
+        lastTapX: 0,
+        lastTapY: 0,
+        scrollAccX: 0,
+        scrollAccY: 0
+      };
+
+      function clearLongPress() {
+        if (touchState.longPressTimer) {
+          clearTimeout(touchState.longPressTimer);
+          touchState.longPressTimer = null;
+        }
+      }
+
+      stage.addEventListener('touchstart', (e) => {
+        if (!authenticated) return;
+        // Close toolbar if user touches canvas
+        if (toolbar.classList.contains('open')) toolbar.classList.remove('open');
+
+        e.preventDefault();
+        const touches = e.touches;
+
+        if (touches.length === 1) {
+          const t = touches[0];
+          touchState.mode = 'one';
+          touchState.startX = t.clientX;
+          touchState.startY = t.clientY;
+          touchState.lastX = t.clientX;
+          touchState.lastY = t.clientY;
+          touchState.startTime = performance.now();
+          touchState.moved = false;
+          touchState.dragging = false;
+          touchState.longPressFired = false;
+
+          clearLongPress();
+          touchState.longPressTimer = setTimeout(() => {
+            if (touchState.mode === 'one' && !touchState.moved) {
+              touchState.longPressFired = true;
+              if (mode === 'direct') {
+                const pt = clientToNormalized(touchState.startX, touchState.startY);
+                sendJSON({ type: 'click', x: pt.x, y: pt.y, button: 'right', clicks: 1 });
+              } else {
+                sendJSON({ type: 'cur_click', button: 'right', clicks: 1 });
+              }
+              spawnRipple(touchState.startX, touchState.startY, true);
+              if (navigator.vibrate) navigator.vibrate(18);
+            }
+          }, 480);
+        } else if (touches.length === 2) {
+          clearLongPress();
+          if (touchState.dragging) {
+            if (mode === 'direct') {
+              const pt = clientToNormalized(touchState.lastX, touchState.lastY);
+              sendJSON({ type: 'up', x: pt.x, y: pt.y, button: 'left', clicks: 1 });
+            } else {
+              sendJSON({ type: 'cur_up', button: 'left' });
+            }
+            touchState.dragging = false;
+          }
+          touchState.mode = 'two';
+          touchState.twoFingerMoved = false;
+          touchState.lastMidX = (touches[0].clientX + touches[1].clientX) / 2;
+          touchState.lastMidY = (touches[0].clientY + touches[1].clientY) / 2;
+          touchState.scrollAccX = 0;
+          touchState.scrollAccY = 0;
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchmove', (e) => {
+        if (!authenticated) return;
+        e.preventDefault();
+        const touches = e.touches;
+
+        if (touchState.mode === 'one' && touches.length === 1) {
+          const t = touches[0];
+          const dxTotal = t.clientX - touchState.startX;
+          const dyTotal = t.clientY - touchState.startY;
+          const dx = t.clientX - touchState.lastX;
+          const dy = t.clientY - touchState.lastY;
+          touchState.lastX = t.clientX;
+          touchState.lastY = t.clientY;
+
+          if (!touchState.moved && Math.hypot(dxTotal, dyTotal) > 9) {
+            touchState.moved = true;
+            clearLongPress();
+
+            if (!touchState.longPressFired) {
+              if (mode === 'direct') {
+                // Start drag from initial touch point
+                const startPt = clientToNormalized(touchState.startX, touchState.startY);
+                sendJSON({ type: 'down', x: startPt.x, y: startPt.y, button: 'left', clicks: 1 });
+                touchState.dragging = true;
+              } else {
+                // In trackpad mode, check if double-tap-drag
+                const sinceTap = performance.now() - touchState.lastTapTime;
+                if (sinceTap < 280) {
+                  sendJSON({ type: 'cur_down', button: 'left' });
+                  touchState.dragging = true;
+                }
+              }
+            }
+          }
+
+          if (touchState.moved && !touchState.longPressFired) {
+            if (mode === 'direct') {
+              const pt = clientToNormalized(t.clientX, t.clientY);
+              sendJSON({ type: 'move', x: pt.x, y: pt.y, dragging: touchState.dragging });
+            } else {
+              // Trackpad pointer speed multiplier
+              const speed = 1.45;
+              sendJSON({ type: 'rel_move', dx: dx * speed, dy: dy * speed, dragging: touchState.dragging });
+            }
+          }
+        } else if (touchState.mode === 'two' && touches.length === 2) {
+          const midX = (touches[0].clientX + touches[1].clientX) / 2;
+          const midY = (touches[0].clientY + touches[1].clientY) / 2;
+          const dx = midX - touchState.lastMidX;
+          const dy = midY - touchState.lastMidY;
+          touchState.lastMidX = midX;
+          touchState.lastMidY = midY;
+
+          if (Math.hypot(dx, dy) > 2) {
+            touchState.twoFingerMoved = true;
+          }
+
+          if (zoomScale > 1.0) {
+            // Pan local zoomed viewport & also allow scrolling if user wants? Let's pan when zoomed!
+            panX += dx;
+            panY += dy;
+            applyZoomTransform();
+          } else {
+            touchState.scrollAccX += dx * 2.0;
+            touchState.scrollAccY += dy * 2.0;
+            const sx = Math.trunc(touchState.scrollAccX);
+            const sy = Math.trunc(touchState.scrollAccY);
+            if (sx !== 0 || sy !== 0) {
+              touchState.scrollAccX -= sx;
+              touchState.scrollAccY -= sy;
+              sendJSON({ type: 'scroll', dx: sx, dy: sy });
+            }
+          }
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchend', (e) => {
+        if (!authenticated) return;
+        e.preventDefault();
+        clearLongPress();
+
+        if (touchState.mode === 'one' && e.touches.length === 0) {
+          const now = performance.now();
+          if (touchState.dragging) {
+            if (mode === 'direct') {
+              const pt = clientToNormalized(touchState.lastX, touchState.lastY);
+              sendJSON({ type: 'up', x: pt.x, y: pt.y, button: 'left', clicks: 1 });
+            } else {
+              sendJSON({ type: 'cur_up', button: 'left' });
+            }
+            touchState.dragging = false;
+          } else if (!touchState.moved && !touchState.longPressFired) {
+            const isDouble = (now - touchState.lastTapTime < 320) &&
+              (Math.hypot(touchState.startX - touchState.lastTapX, touchState.startY - touchState.lastTapY) < 36);
+            const clicks = isDouble ? 2 : 1;
+
+            if (mode === 'direct') {
+              const pt = clientToNormalized(touchState.startX, touchState.startY);
+              sendJSON({ type: 'click', x: pt.x, y: pt.y, button: 'left', clicks });
+            } else {
+              sendJSON({ type: 'cur_click', button: 'left', clicks });
+            }
+            spawnRipple(touchState.startX, touchState.startY, false);
+
+            touchState.lastTapTime = isDouble ? 0 : now;
+            touchState.lastTapX = touchState.startX;
+            touchState.lastTapY = touchState.startY;
+          }
+          touchState.mode = 'none';
+        } else if (touchState.mode === 'two' && e.touches.length === 0) {
+          if (!touchState.twoFingerMoved) {
+            if (mode === 'direct') {
+              const pt = clientToNormalized(touchState.lastMidX, touchState.lastMidY);
+              sendJSON({ type: 'click', x: pt.x, y: pt.y, button: 'right', clicks: 1 });
+            } else {
+              sendJSON({ type: 'cur_click', button: 'right', clicks: 1 });
+            }
+            spawnRipple(touchState.lastMidX, touchState.lastMidY, true);
+          }
+          touchState.mode = 'none';
+        }
+      }, { passive: false });
+
+      stage.addEventListener('touchcancel', () => {
+        clearLongPress();
+        if (touchState.dragging) {
+          if (mode === 'direct') {
+            const pt = clientToNormalized(touchState.lastX, touchState.lastY);
+            sendJSON({ type: 'up', x: pt.x, y: pt.y, button: 'left', clicks: 1 });
+          } else {
+            sendJSON({ type: 'cur_up', button: 'left' });
+          }
+        }
+        touchState.dragging = false;
+        touchState.mode = 'none';
+      });
+
+      // Mouse fallback for desktop testing
+      let mouseDown = false;
+      stage.addEventListener('mousedown', (e) => {
+        if (!authenticated || e.target !== canvas && e.target !== stage) return;
+        if (toolbar.classList.contains('open')) toolbar.classList.remove('open');
+        mouseDown = true;
+        const pt = clientToNormalized(e.clientX, e.clientY);
+        const btn = e.button === 2 ? 'right' : 'left';
+        sendJSON({ type: 'down', x: pt.x, y: pt.y, button: btn, clicks: e.detail || 1 });
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!authenticated || !mouseDown) return;
+        const pt = clientToNormalized(e.clientX, e.clientY);
+        sendJSON({ type: 'move', x: pt.x, y: pt.y, dragging: true });
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (!authenticated || !mouseDown) return;
+        mouseDown = false;
+        const pt = clientToNormalized(e.clientX, e.clientY);
+        const btn = e.button === 2 ? 'right' : 'left';
+        sendJSON({ type: 'up', x: pt.x, y: pt.y, button: btn, clicks: 1 });
+      });
+      stage.addEventListener('contextmenu', (e) => e.preventDefault());
+      stage.addEventListener('wheel', (e) => {
+        if (!authenticated) return;
+        e.preventDefault();
+        sendJSON({ type: 'scroll', dx: -e.deltaX, dy: -e.deltaY });
+      }, { passive: false });
+
+      // Start connecting
+      connect();
+    })();
+  </script>
+</body>
+</html>

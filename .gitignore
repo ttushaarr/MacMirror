@@ -1,0 +1,21 @@
+# macOS Swift Package / Xcode
+.DS_Store
+.build/
+.swiftpm/
+MacMirror.app/
+*.dSYM
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.keystore
+!debug.keystore
+
+# Build / Release archives
+*.zip
+*.apk
+MacMirror.apk

@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.MacMirror" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#07090D</item>
+        <item name="android:statusBarColor">#07090D</item>
+        <item name="android:navigationBarColor">#07090D</item>
+        <item name="colorPrimary">#3B82F6</item>
+        <item name="colorPrimaryDark">#1D4ED8</item>
+        <item name="colorAccent">#8B5CF6</item>
+    </style>
+</resources>
